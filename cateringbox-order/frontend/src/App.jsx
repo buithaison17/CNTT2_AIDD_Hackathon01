@@ -62,7 +62,15 @@ export default function App() {
       .then((data) => setReport(data))
       .catch(() => {});
     fetchMenuItems()
-      .then((data) => setMenuItems(data.menuItems))
+      .then((data) => {
+        setMenuItems(data.menuItems);
+        if (data.menuItems.length > 0) {
+          setForm((prev) => {
+            const exists = data.menuItems.some((item) => String(item.id) === String(prev.menuItemId));
+            return exists ? prev : { ...prev, menuItemId: String(data.menuItems[0].id) };
+          });
+        }
+      })
       .catch((err) => setBanner({ type: "err", text: err.message }));
   }, []);
 

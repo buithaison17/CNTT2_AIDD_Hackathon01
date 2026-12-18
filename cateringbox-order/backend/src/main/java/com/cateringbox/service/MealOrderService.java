@@ -175,11 +175,11 @@ public class MealOrderService {
   @Transactional
   public Map<String, Object> changeQuantity(Long orderId, Integer newQuantity) {
     MealOrder order = findOrder(orderId);
-    if (order.getStatus() != OrderStatus.PENDING && order.getStatus() != OrderStatus.CONFIRMED) {
-      throw new ApiException(HttpStatus.CONFLICT, "Only PENDING or CONFIRMED orders can increase quantity");
-    }
     if (newQuantity == null) {
       throw new ApiException(HttpStatus.BAD_REQUEST, "newQuantity is required");
+    }
+    if (order.getStatus() != OrderStatus.PENDING && order.getStatus() != OrderStatus.CONFIRMED) {
+      throw new ApiException(HttpStatus.CONFLICT, "Only PENDING or CONFIRMED orders can increase quantity");
     }
     int oldQuantity = order.getQuantity();
     if (newQuantity <= oldQuantity) {
@@ -255,16 +255,16 @@ public class MealOrderService {
   @Transactional
   public MealOrder deliverOrder(Long orderId, Integer lateMinutesInput) {
     MealOrder order = findOrder(orderId);
+    int lateMinutes = lateMinutesInput == null ? 0 : lateMinutesInput;
+    if (lateMinutes < 0) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "lateMinutes must be an integer >= 0");
+    }
     if (order.getStatus() != OrderStatus.CONFIRMED) {
       throw new ApiException(HttpStatus.CONFLICT, "Only CONFIRMED orders can be delivered");
     }
     LocalDate today = getToday();
     if (!order.getDeliveryDate().equals(today)) {
       throw new ApiException(HttpStatus.CONFLICT, "Orders can only be delivered on their delivery date");
-    }
-    int lateMinutes = lateMinutesInput == null ? 0 : lateMinutesInput;
-    if (lateMinutes < 0) {
-      throw new ApiException(HttpStatus.BAD_REQUEST, "lateMinutes must be an integer >= 0");
     }
 
     int subtotal = order.getBaseAmount() + order.getAddedAmount();

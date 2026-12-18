@@ -88,6 +88,9 @@ POST http://localhost:8080/api/orders/999/confirm
 
 # 9. HTTP 404
 {"error":"Order not found"}
+
+# 10. Xác nhận đơn PENDING có ngày giao đã qua (< TODAY): đã kiểm bằng JUnit
+#     .\gradlew.bat test -> MealOrderServiceTest.confirmOrder_allowsTodayAndBlocksPastOrNonPending PASSED (HTTP 409)
 ```
 
 ---
