@@ -1,5 +1,13 @@
 import { useEffect, useState } from "react";
-import { confirmOrder, createOrder, fetchHealth, fetchMenuItems, fetchOrders } from "./api/ordersApi";
+import {
+  confirmOrder,
+  createOrder,
+  fetchHealth,
+  fetchMenuItems,
+  fetchOrderDetail,
+  fetchOrders,
+  increaseOrderQuantity,
+} from "./api/ordersApi";
 
 const INITIAL_FORM = {
   menuItemId: "1",
@@ -24,6 +32,9 @@ export default function App() {
   const [form, setForm] = useState(INITIAL_FORM);
   const [filters, setFilters] = useState({ status: "", date: "" });
   const [banner, setBanner] = useState(null);
+  const [quantityTarget, setQuantityTarget] = useState(null);
+  const [newQuantityInput, setNewQuantityInput] = useState("");
+  const [historyPanel, setHistoryPanel] = useState(null);
 
   async function refreshList(nextFilters = filters) {
     try {
@@ -65,6 +76,39 @@ export default function App() {
       await confirmOrder(orderId);
       setBanner({ type: "ok", text: `Đã xác nhận đơn #${orderId}` });
       await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  function openIncreaseQuantity(order) {
+    setQuantityTarget(order);
+    setNewQuantityInput(String(order.quantity + 5));
+  }
+
+  async function handleIncreaseQuantity(event) {
+    event.preventDefault();
+    if (!quantityTarget) return;
+    try {
+      const parsed = newQuantityInput === "" ? null : Number(newQuantityInput);
+      const data = await increaseOrderQuantity(quantityTarget.id, parsed);
+      setBanner({
+        type: "ok",
+        text: `Đã tăng suất đơn #${quantityTarget.id} lên ${data.order.quantity} suất (phí: ${money(data.fee)})`,
+      });
+      setHistoryPanel({ order: data.order, history: data.history });
+      setQuantityTarget(null);
+      setNewQuantityInput("");
+      await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  async function handleViewHistory(orderId) {
+    try {
+      const data = await fetchOrderDetail(orderId);
+      setHistoryPanel({ order: data.order, history: data.history });
     } catch (err) {
       setBanner({ type: "err", text: err.message });
     }
@@ -136,21 +180,90 @@ export default function App() {
                 <td>{order.menuItem?.name}</td>
                 <td>{order.companyName}</td>
                 <td>{order.deliveryDate}</td>
-                <td>{order.quantity}</td>
+                <td>
+                  {order.quantity}
+                  {order.modifyCount > 0 ? ` (tăng ${order.modifyCount}/2)` : ""}
+                </td>
                 <td>{money(order.baseAmount + order.addedAmount)}</td>
                 <td>{STATUS_LABELS[order.status] || order.status}</td>
-                <td>
+                <td className="actions-cell">
                   {order.status === "PENDING" && (
                     <button type="button" onClick={() => handleConfirm(order.id)}>
                       Xác nhận
                     </button>
                   )}
+                  {(order.status === "PENDING" || order.status === "CONFIRMED") && (
+                    <button type="button" className="secondary" onClick={() => openIncreaseQuantity(order)}>
+                      Tăng suất
+                    </button>
+                  )}
+                  <button type="button" className="secondary" onClick={() => handleViewHistory(order.id)}>
+                    Lịch sử
+                  </button>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      {quantityTarget && (
+        <div className="card">
+          <h3>
+            Tăng suất cho đơn #{quantityTarget.id} ({quantityTarget.companyName} – hiện tại: {quantityTarget.quantity} suất)
+          </h3>
+          <form className="inline-form" onSubmit={handleIncreaseQuantity}>
+            <label>
+              Số suất mới
+              <input
+                type="number"
+                value={newQuantityInput}
+                onChange={(e) => setNewQuantityInput(e.target.value)}
+              />
+            </label>
+            <button type="submit">Lưu tăng suất</button>
+            <button type="button" className="secondary" onClick={() => setQuantityTarget(null)}>
+              Đóng
+            </button>
+          </form>
+        </div>
+      )}
+
+      {historyPanel && (
+        <div className="card">
+          <div className="panel-header">
+            <h3>
+              Lịch sử tăng suất – Đơn #{historyPanel.order.id} ({historyPanel.order.companyName})
+            </h3>
+            <button type="button" className="secondary" onClick={() => setHistoryPanel(null)}>
+              Đóng
+            </button>
+          </div>
+          {historyPanel.history.length === 0 ? (
+            <p className="muted">Chưa có bản ghi lịch sử tăng suất nào trong CSDL cho đơn này.</p>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th><th>Số suất cũ</th><th>Số suất mới</th><th>Số suất thêm</th><th>Phí tăng suất</th><th>Ngày thực hiện</th>
+                </tr>
+              </thead>
+              <tbody>
+                {historyPanel.history.map((item) => (
+                  <tr key={item.id}>
+                    <td>{item.id}</td>
+                    <td>{item.oldQuantity}</td>
+                    <td>{item.newQuantity}</td>
+                    <td>+{item.addedBoxes}</td>
+                    <td>{money(item.fee)}</td>
+                    <td>{item.changedDate}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
     </div>
   );
 }
