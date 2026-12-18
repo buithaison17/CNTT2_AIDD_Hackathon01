@@ -1,9 +1,9 @@
 # PHIẾU NỘP BÀI – HACKATHON 01
 
 - **Mã đề:** 05
-- **Họ và tên:** (Điền họ và tên của bạn trước khi đẩy lên GitHub)
-- **Lớp:** (Điền lớp của bạn trước khi đẩy lên GitHub)
-- **Link repository GitHub:** (Điền link repository GitHub của bạn)
+- **Họ và tên:** Bùi Thái Sơn
+- **Lớp:** CNTT2
+- **Link repository GitHub:** https://github.com/buithaison17/CNTT2_AIDD_Hackathon01
 - **Hệ điều hành:** Windows
 - **Phiên bản Java, Node.js:** OpenJDK 17.0.18 (Microsoft Build), Node.js v24.14.1 (npm 11.11.0)
 
