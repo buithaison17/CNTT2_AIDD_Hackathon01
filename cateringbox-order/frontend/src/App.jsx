@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createOrder, fetchHealth, fetchMenuItems, fetchOrders } from "./api/ordersApi";
+import { confirmOrder, createOrder, fetchHealth, fetchMenuItems, fetchOrders } from "./api/ordersApi";
 
 const INITIAL_FORM = {
   menuItemId: "1",
@@ -22,7 +22,7 @@ export default function App() {
   const [menuItems, setMenuItems] = useState([]);
   const [orders, setOrders] = useState([]);
   const [form, setForm] = useState(INITIAL_FORM);
-  const [filters, setFilters] = useState({ status: "" });
+  const [filters, setFilters] = useState({ status: "", date: "" });
   const [banner, setBanner] = useState(null);
 
   async function refreshList(nextFilters = filters) {
@@ -58,6 +58,16 @@ export default function App() {
     const next = { ...filters, [field]: value };
     setFilters(next);
     refreshList(next);
+  }
+
+  async function handleConfirm(orderId) {
+    try {
+      await confirmOrder(orderId);
+      setBanner({ type: "ok", text: `Đã xác nhận đơn #${orderId}` });
+      await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
   }
 
   return (
@@ -101,11 +111,22 @@ export default function App() {
               <option key={value} value={value}>{label}</option>
             ))}
           </select>
+          <input
+            type="date"
+            aria-label="Lọc theo ngày giao"
+            value={filters.date}
+            onChange={(e) => changeFilter("date", e.target.value)}
+          />
+          {filters.date && (
+            <button type="button" className="secondary" onClick={() => changeFilter("date", "")}>
+              Xoá ngày
+            </button>
+          )}
         </div>
         <table>
           <thead>
             <tr>
-              <th>ID</th><th>Món</th><th>Công ty</th><th>Ngày giao</th><th>Số suất</th><th>Tiền suất + tăng suất</th><th>Trạng thái</th>
+              <th>ID</th><th>Món</th><th>Công ty</th><th>Ngày giao</th><th>Số suất</th><th>Tiền suất + tăng suất</th><th>Trạng thái</th><th>Thao tác</th>
             </tr>
           </thead>
           <tbody>
@@ -118,6 +139,13 @@ export default function App() {
                 <td>{order.quantity}</td>
                 <td>{money(order.baseAmount + order.addedAmount)}</td>
                 <td>{STATUS_LABELS[order.status] || order.status}</td>
+                <td>
+                  {order.status === "PENDING" && (
+                    <button type="button" onClick={() => handleConfirm(order.id)}>
+                      Xác nhận
+                    </button>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
