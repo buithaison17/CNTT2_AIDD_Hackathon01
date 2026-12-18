@@ -2,6 +2,7 @@ package com.cateringbox.controller;
 
 import com.cateringbox.dto.ChangeQuantityRequest;
 import com.cateringbox.dto.CreateOrderRequest;
+import com.cateringbox.dto.DeliverOrderRequest;
 import com.cateringbox.model.MealOrder;
 import com.cateringbox.model.QuantityChangeLog;
 import com.cateringbox.service.MealOrderService;
@@ -54,5 +55,13 @@ public class MealOrderController {
       @RequestBody(required = false) ChangeQuantityRequest request) {
     Integer newQuantity = request != null ? request.getNewQuantity() : null;
     return mealOrderService.changeQuantity(id, newQuantity);
+  }
+
+  @PostMapping("/{id}/deliver")
+  public Map<String, MealOrder> deliverOrder(
+      @PathVariable Long id,
+      @RequestBody(required = false) DeliverOrderRequest request) {
+    Integer lateMinutes = request != null ? request.getLateMinutes() : null;
+    return Map.of("order", mealOrderService.deliverOrder(id, lateMinutes));
   }
 }
