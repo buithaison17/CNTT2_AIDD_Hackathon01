@@ -1,0 +1,344 @@
+diff --git a/backend/src/main/java/com/cateringbox/controller/MealOrderController.java b/backend/src/main/java/com/cateringbox/controller/MealOrderController.java
+index 57a73c7..be0a875 100644
+--- a/backend/src/main/java/com/cateringbox/controller/MealOrderController.java
++++ b/backend/src/main/java/com/cateringbox/controller/MealOrderController.java
+@@ -1,5 +1,6 @@
+ package com.cateringbox.controller;
+ 
++import com.cateringbox.dto.ChangeQuantityRequest;
+ import com.cateringbox.dto.CreateOrderRequest;
+ import com.cateringbox.model.MealOrder;
+ import com.cateringbox.service.MealOrderService;
+@@ -19,8 +20,15 @@ public class MealOrderController {
+   }
+ 
+   @GetMapping
+-  public Map<String, List<MealOrder>> listOrders(@RequestParam(required = false) String status) {
+-    return Map.of("orders", mealOrderService.listOrders(status));
++  public Map<String, List<MealOrder>> listOrders(
++      @RequestParam(required = false) String status,
++      @RequestParam(required = false) String date) {
++    return Map.of("orders", mealOrderService.listOrders(status, date));
++  }
++
++  @GetMapping("/{id}")
++  public Map<String, Object> getOrderDetail(@PathVariable Long id) {
++    return mealOrderService.getOrderDetail(id);
+   }
+ 
+   @PostMapping
+@@ -28,4 +36,17 @@ public class MealOrderController {
+     MealOrder created = mealOrderService.createOrder(request);
+     return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("order", created));
+   }
++
++  @PostMapping("/{id}/confirm")
++  public Map<String, MealOrder> confirmOrder(@PathVariable Long id) {
++    return Map.of("order", mealOrderService.confirmOrder(id));
++  }
++
++  @PostMapping("/{id}/quantity")
++  public Map<String, Object> changeQuantity(
++      @PathVariable Long id,
++      @RequestBody(required = false) ChangeQuantityRequest request) {
++    Integer newQuantity = request != null ? request.getNewQuantity() : null;
++    return mealOrderService.changeQuantity(id, newQuantity);
++  }
+ }
+diff --git a/backend/src/main/java/com/cateringbox/dto/ChangeQuantityRequest.java b/backend/src/main/java/com/cateringbox/dto/ChangeQuantityRequest.java
+new file mode 100644
+index 0000000..f2cb78d
+--- /dev/null
++++ b/backend/src/main/java/com/cateringbox/dto/ChangeQuantityRequest.java
+@@ -0,0 +1,8 @@
++package com.cateringbox.dto;
++
++public class ChangeQuantityRequest {
++  private Integer newQuantity;
++
++  public Integer getNewQuantity() { return newQuantity; }
++  public void setNewQuantity(Integer newQuantity) { this.newQuantity = newQuantity; }
++}
+diff --git a/backend/src/main/java/com/cateringbox/model/QuantityChangeLog.java b/backend/src/main/java/com/cateringbox/model/QuantityChangeLog.java
+new file mode 100644
+index 0000000..037afb7
+--- /dev/null
++++ b/backend/src/main/java/com/cateringbox/model/QuantityChangeLog.java
+@@ -0,0 +1,51 @@
++package com.cateringbox.model;
++
++import jakarta.persistence.*;
++import java.time.LocalDate;
++
++@Entity
++@Table(name = "quantity_change_logs")
++public class QuantityChangeLog {
++  @Id
++  @GeneratedValue(strategy = GenerationType.IDENTITY)
++  private Long id;
++
++  @Column(name = "order_id", nullable = false)
++  private Long orderId;
++
++  @Column(name = "old_quantity", nullable = false)
++  private int oldQuantity;
++
++  @Column(name = "new_quantity", nullable = false)
++  private int newQuantity;
++
++  @Column(name = "added_boxes", nullable = false)
++  private int addedBoxes;
++
++  @Column(nullable = false)
++  private int fee;
++
++  @Column(name = "created_at", nullable = false)
++  private LocalDate createdAt;
++
++  public Long getId() { return id; }
++  public void setId(Long id) { this.id = id; }
++
++  public Long getOrderId() { return orderId; }
++  public void setOrderId(Long orderId) { this.orderId = orderId; }
++
++  public int getOldQuantity() { return oldQuantity; }
++  public void setOldQuantity(int oldQuantity) { this.oldQuantity = oldQuantity; }
++
++  public int getNewQuantity() { return newQuantity; }
++  public void setNewQuantity(int newQuantity) { this.newQuantity = newQuantity; }
++
++  public int getAddedBoxes() { return addedBoxes; }
++  public void setAddedBoxes(int addedBoxes) { this.addedBoxes = addedBoxes; }
++
++  public int getFee() { return fee; }
++  public void setFee(int fee) { this.fee = fee; }
++
++  public LocalDate getCreatedAt() { return createdAt; }
++  public void setCreatedAt(LocalDate createdAt) { this.createdAt = createdAt; }
++}
+diff --git a/backend/src/main/java/com/cateringbox/repository/MealOrderRepository.java b/backend/src/main/java/com/cateringbox/repository/MealOrderRepository.java
+index 4caab5f..208c03b 100644
+--- a/backend/src/main/java/com/cateringbox/repository/MealOrderRepository.java
++++ b/backend/src/main/java/com/cateringbox/repository/MealOrderRepository.java
+@@ -1,9 +1,15 @@
+ package com.cateringbox.repository;
+ 
+ import com.cateringbox.model.MealOrder;
++import com.cateringbox.model.OrderStatus;
++import java.time.LocalDate;
+ import java.util.List;
+ import org.springframework.data.jpa.repository.JpaRepository;
+ 
+ public interface MealOrderRepository extends JpaRepository<MealOrder, Long> {
+   List<MealOrder> findAllByOrderByIdAsc();
++
++  List<MealOrder> findByDeliveryDateOrderByIdAsc(LocalDate deliveryDate);
++
++  List<MealOrder> findByMenuItemIdAndDeliveryDateAndStatusIn(Long menuItemId, LocalDate deliveryDate, List<OrderStatus> statuses);
+ }
+diff --git a/backend/src/main/java/com/cateringbox/repository/QuantityChangeLogRepository.java b/backend/src/main/java/com/cateringbox/repository/QuantityChangeLogRepository.java
+new file mode 100644
+index 0000000..107589a
+--- /dev/null
++++ b/backend/src/main/java/com/cateringbox/repository/QuantityChangeLogRepository.java
+@@ -0,0 +1,9 @@
++package com.cateringbox.repository;
++
++import com.cateringbox.model.QuantityChangeLog;
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface QuantityChangeLogRepository extends JpaRepository<QuantityChangeLog, Long> {
++  List<QuantityChangeLog> findByOrderIdOrderByIdAsc(Long orderId);
++}
+diff --git a/backend/src/main/java/com/cateringbox/service/MealOrderService.java b/backend/src/main/java/com/cateringbox/service/MealOrderService.java
+index 2440e1e..8bde5b1 100644
+--- a/backend/src/main/java/com/cateringbox/service/MealOrderService.java
++++ b/backend/src/main/java/com/cateringbox/service/MealOrderService.java
+@@ -5,29 +5,42 @@ import com.cateringbox.exception.ApiException;
+ import com.cateringbox.model.MealOrder;
+ import com.cateringbox.model.MenuItem;
+ import com.cateringbox.model.OrderStatus;
++import com.cateringbox.model.QuantityChangeLog;
+ import com.cateringbox.repository.MealOrderRepository;
+ import com.cateringbox.repository.MenuItemRepository;
++import com.cateringbox.repository.QuantityChangeLogRepository;
+ import java.time.LocalDate;
+ import java.time.format.DateTimeParseException;
+ import java.util.List;
++import java.util.Map;
+ import org.springframework.beans.factory.annotation.Value;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
+ 
+ @Service
+ public class MealOrderService {
+   public static final int MIN_ORDER_QUANTITY = 5;
++  public static final int MAX_MODIFY_COUNT = 2;
++  public static final int MAX_ADDED_BOXES = 30;
++  public static final int FULL_PRICE_ADDED_BOXES = 10;
++  /** Orders in these statuses use boxes of the daily limit; CANCELLED orders do not. */
++  private static final List<OrderStatus> HOLDING_STATUSES =
++      List.of(OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.DELIVERED);
+ 
+   private final MealOrderRepository mealOrderRepository;
+   private final MenuItemRepository menuItemRepository;
++  private final QuantityChangeLogRepository quantityChangeLogRepository;
+   private final String configuredToday;
+ 
+   public MealOrderService(
+       MealOrderRepository mealOrderRepository,
+       MenuItemRepository menuItemRepository,
++      QuantityChangeLogRepository quantityChangeLogRepository,
+       @Value("${cateringbox.today:2026-12-16}") String configuredToday) {
+     this.mealOrderRepository = mealOrderRepository;
+     this.menuItemRepository = menuItemRepository;
++    this.quantityChangeLogRepository = quantityChangeLogRepository;
+     this.configuredToday = configuredToday;
+   }
+ 
+@@ -46,11 +59,18 @@ public class MealOrderService {
+     }
+   }
+ 
++  /** Added boxes 1-10 cost the full unit price, from the 11th added box 90% of it. */
++  public static int calculateAddedFee(int unitPrice, int addedBoxes) {
++    int fullPriceBoxes = Math.min(addedBoxes, FULL_PRICE_ADDED_BOXES);
++    int discountedBoxes = Math.max(addedBoxes - FULL_PRICE_ADDED_BOXES, 0);
++    return unitPrice * fullPriceBoxes + (int) Math.round(unitPrice * 0.9 * discountedBoxes);
++  }
++
+   public List<MenuItem> listMenuItems() {
+     return menuItemRepository.findAllByOrderByIdAsc();
+   }
+ 
+-  public List<MealOrder> listOrders(String statusFilter) {
++  public List<MealOrder> listOrders(String statusFilter, String dateFilter) {
+     OrderStatus status = null;
+     if (statusFilter != null && !statusFilter.isEmpty()) {
+       try {
+@@ -59,15 +79,45 @@ public class MealOrderService {
+         throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid status filter");
+       }
+     }
++    LocalDate date = null;
++    if (dateFilter != null && !dateFilter.isEmpty()) {
++      date = parseStrictDate(dateFilter, "date");
++    }
+ 
+-    List<MealOrder> orders = mealOrderRepository.findAllByOrderByIdAsc();
+-    if (status != null) {
+-      final OrderStatus targetStatus = status;
+-      orders = orders.stream().filter(o -> o.getStatus() == targetStatus).toList();
++    List<MealOrder> orders;
++    if (date != null) {
++      orders = mealOrderRepository.findByDeliveryDateOrderByIdAsc(date);
++    } else {
++      orders = mealOrderRepository.findAllByOrderByIdAsc();
++      if (status != null) {
++        final OrderStatus targetStatus = status;
++        orders = orders.stream().filter(o -> o.getStatus() == targetStatus).toList();
++      }
+     }
+     return orders;
+   }
+ 
++  private MealOrder findOrder(Long orderId) {
++    return mealOrderRepository.findById(orderId)
++        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Order not found"));
++  }
++
++  public Map<String, Object> getOrderDetail(Long orderId) {
++    MealOrder order = findOrder(orderId);
++    List<QuantityChangeLog> history = quantityChangeLogRepository.findByOrderIdOrderByIdAsc(orderId);
++    return Map.of("order", order, "history", history);
++  }
++
++  /** Boxes still free for this menu item on that delivery date. */
++  private int remainingBoxes(MenuItem menuItem, LocalDate deliveryDate) {
++    int usedBoxes = mealOrderRepository
++        .findByMenuItemIdAndDeliveryDateAndStatusIn(menuItem.getId(), deliveryDate, HOLDING_STATUSES).stream()
++        .mapToInt(MealOrder::getQuantity)
++        .sum();
++    menuItem.setDailyLimit(menuItem.getDailyLimit() - usedBoxes);
++    return menuItem.getDailyLimit();
++  }
++
+   public MealOrder createOrder(CreateOrderRequest request) {
+     if (request == null || request.getCompanyName() == null || request.getCompanyName().isBlank()) {
+       throw new ApiException(HttpStatus.BAD_REQUEST, "companyName is required");
+@@ -85,6 +135,9 @@ public class MealOrderService {
+     if (quantity == null || quantity < MIN_ORDER_QUANTITY) {
+       throw new ApiException(HttpStatus.BAD_REQUEST, "quantity must be a whole number >= 5");
+     }
++    if (quantity > remainingBoxes(menuItem, deliveryDate)) {
++      throw new ApiException(HttpStatus.CONFLICT, "Not enough boxes left for this menu item on that day");
++    }
+ 
+     MealOrder order = new MealOrder();
+     order.setMenuItem(menuItem);
+@@ -96,4 +149,63 @@ public class MealOrderService {
+     order.setStatus(OrderStatus.PENDING);
+     return mealOrderRepository.save(order);
+   }
++
++  public MealOrder confirmOrder(Long orderId) {
++    MealOrder order = findOrder(orderId);
++    if (order.getStatus() != OrderStatus.PENDING) {
++      throw new ApiException(HttpStatus.CONFLICT, "Only PENDING orders can be confirmed");
++    }
++    if (order.getDeliveryDate().isBefore(getToday())) {
++      throw new ApiException(HttpStatus.CONFLICT, "The delivery date has passed");
++    }
++    order.setStatus(OrderStatus.CONFIRMED);
++    return mealOrderRepository.save(order);
++  }
++
++  @Transactional
++  public Map<String, Object> changeQuantity(Long orderId, Integer newQuantity) {
++    if (newQuantity == null) {
++      throw new ApiException(HttpStatus.BAD_REQUEST, "newQuantity is required");
++    }
++    MealOrder order = findOrder(orderId);
++    if (order.getStatus() != OrderStatus.PENDING && order.getStatus() != OrderStatus.CONFIRMED) {
++      throw new ApiException(HttpStatus.CONFLICT, "Only PENDING or CONFIRMED orders can be changed");
++    }
++    int oldQuantity = order.getQuantity();
++    if (newQuantity <= oldQuantity) {
++      throw new ApiException(HttpStatus.BAD_REQUEST, "newQuantity must be greater than the current quantity");
++    }
++    int addedBoxes = newQuantity - oldQuantity;
++    if (addedBoxes > MAX_ADDED_BOXES) {
++      throw new ApiException(HttpStatus.BAD_REQUEST, "One change adds at most 30 boxes");
++    }
++    LocalDate today = getToday();
++    if (order.getDeliveryDate().isBefore(today)) {
++      throw new ApiException(HttpStatus.CONFLICT, "The delivery day has come; boxes can no longer be added");
++    }
++    if (order.getModifyCount() >= MAX_MODIFY_COUNT) {
++      throw new ApiException(HttpStatus.CONFLICT, "Maximum change limit (2) reached");
++    }
++    if (addedBoxes > remainingBoxes(order.getMenuItem(), order.getDeliveryDate())) {
++      throw new ApiException(HttpStatus.CONFLICT, "Not enough boxes left for this menu item on that day");
++    }
++
++    int fee = calculateAddedFee(order.getUnitPrice(), addedBoxes);
++    order.setQuantity(newQuantity);
++    order.setModifyCount(order.getModifyCount() + 1);
++    order.setAddedAmount(order.getAddedAmount() + fee);
++    MealOrder saved = mealOrderRepository.save(order);
++
++    QuantityChangeLog log = new QuantityChangeLog();
++    log.setOrderId(orderId);
++    log.setOldQuantity(oldQuantity);
++    log.setNewQuantity(newQuantity);
++    log.setAddedBoxes(addedBoxes);
++    log.setFee(fee);
++    log.setCreatedAt(today);
++    quantityChangeLogRepository.save(log);
++
++    List<QuantityChangeLog> history = quantityChangeLogRepository.findByOrderIdOrderByIdAsc(orderId);
++    return Map.of("order", saved, "fee", fee, "history", history);
++  }
+ }
